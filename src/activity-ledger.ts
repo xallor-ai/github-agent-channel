@@ -29,6 +29,7 @@ type Receipt = {
 type Activity = Omit<NewTask, "prompt" | "actorId"> & {
   cursor: number;
   receivedAt: number;
+  githubTime: number | null;
   reason: Reason;
   taskId: string | null;
   excerpt: string;
@@ -190,6 +191,7 @@ export class ActivityLedger {
       excerpt: prompt.slice(0, EXCERPT),
       truncated: prompt.length > EXCERPT,
       receivedAt,
+      githubTime: githubTime ?? null,
     };
     const cursor = Number(
       this.db
@@ -299,7 +301,7 @@ export class ActivityLedger {
   thread(task: Pick<NewTask, "bindingId" | "target" | "deliveryId">) {
     return this.db
       .prepare(
-        `SELECT cursor,data FROM activities WHERE bindingId=? AND thread=? AND (? IS NULL OR cursor<(SELECT cursor FROM deliveries WHERE deliveryId=?)) AND receivedAt>? ORDER BY cursor DESC LIMIT 8`,
+        `SELECT cursor,data FROM activities WHERE bindingId=? AND thread=? AND (? IS NULL OR cursor<(SELECT cursor FROM deliveries WHERE deliveryId=?)) AND receivedAt>? ORDER BY COALESCE(json_extract(data,'$.githubTime'),json_extract(data,'$.receivedAt')) DESC, cursor DESC LIMIT 8`,
       )
       .all(
         task.bindingId,

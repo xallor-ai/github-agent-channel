@@ -79,6 +79,7 @@ function fixture(
     comments?: unknown[];
     issueState?: "open" | "closed";
     directory?: boolean;
+    directoryEntries?: unknown[];
     contentStatus?: number;
     size?: number;
   } = {},
@@ -146,7 +147,7 @@ function fixture(
       return new Response("{}", { status: options.contentStatus });
     else if (url.pathname.includes("/contents/"))
       data = options.directory
-        ? []
+        ? (options.directoryEntries ?? [])
         : {
             type: "file",
             size: options.size ?? 5,
@@ -287,7 +288,13 @@ test("reads are scoped, marked untrusted and bounded", async () => {
       "folder",
       () => {},
     ),
-    { untrusted: true, unavailable: "not_a_file" },
+    {
+      untrusted: true,
+      path: "folder",
+      directory: true,
+      entries: [],
+      truncated: false,
+    },
   );
   assert.deepEqual(
     await fixture({ size: 131073 }).client.readFile(task, "large", () => {}),

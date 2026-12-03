@@ -30,6 +30,8 @@ const permissions = {
   pull_requests: "write",
 } as const;
 const MAX_FILE = 128 * 1024;
+const MAX_DIRECTORY_ENTRIES = 256;
+const MAX_DIRECTORY_BYTES = 64 * 1024;
 const MAX_COMMENT_PAGES = 10;
 export class OctokitGitHubClient implements GitHubClient {
   #app: App;
@@ -414,7 +416,44 @@ export class OctokitGitHubClient implements GitHubClient {
       });
     if (!response) return { untrusted: true, unavailable: "file_unavailable" };
     const { data } = response;
-    if (Array.isArray(data) || data.type !== "file")
+    if (Array.isArray(data)) {
+      const entries: Array<{
+        name: string;
+        path: string;
+        type: string;
+        size?: number;
+        sha?: string;
+      }> = [];
+      let bytes = 0;
+      for (const entry of data.slice(0, MAX_DIRECTORY_ENTRIES)) {
+        if (
+          !entry ||
+          typeof entry.name !== "string" ||
+          typeof entry.path !== "string" ||
+          typeof entry.type !== "string"
+        )
+          continue;
+        const item = {
+          name: entry.name,
+          path: entry.path,
+          type: entry.type,
+          ...(typeof entry.size === "number" ? { size: entry.size } : {}),
+          ...(typeof entry.sha === "string" ? { sha: entry.sha } : {}),
+        };
+        const size = Buffer.byteLength(JSON.stringify(item)) + 1;
+        if (bytes + size > MAX_DIRECTORY_BYTES) break;
+        bytes += size;
+        entries.push(item);
+      }
+      return {
+        untrusted: true,
+        path,
+        directory: true,
+        entries,
+        truncated: entries.length < data.length,
+      };
+    }
+    if (data.type !== "file")
       return { untrusted: true, unavailable: "not_a_file" };
     if (data.size > MAX_FILE)
       return { untrusted: true, unavailable: "file_too_large" };
