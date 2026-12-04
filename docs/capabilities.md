@@ -65,7 +65,7 @@
 | R02 | Runtime 调用                       | 已实现 OpenClaw 与官方 ACP SDK 适配器；type 必填                                                                     | [runtime-factory.ts](../src/runtime-factory.ts)、runtime-factory/acp-connector 测试 | OpenClaw v2 真实评审、OpenCode 1.3.17 ACP 编码均通过 |
 | R03 | 多轮客户端工具调用                 | 已实现；边界结构校验后处理工具/文本，限定工具、轮数、响应大小和执行期限                                              | [connector.ts](../src/connector.ts)、connector.test.ts                              | OpenClaw v2真实Issue读取续调用通过；双工具模型探针使用合成数据 |
 | R04 | 读取任务 Issue/PR                  | 部分实现；标题与正文，不含完整评论历史、diff 或审查历史                                                              | [github.ts](../src/github.ts)、[github.test.ts](../tests/github.test.ts)            | v2 真实 Issue/PR 正文读取通过 |
-| R05 | 读取单个仓库文件 | PR 按固定 head 读取；非 PR 沿用默认分支。GitHub Contents 单文件至多 128 KiB | [github.ts](../src/github.ts)、[测试](../tests/github.test.ts) | 旧版默认分支读取通过；PR 版本读取待真实验收 |
+| R05 | 读取单个仓库文件 | PR 按固定 head 读取；非 PR 沿用默认分支。GitHub Contents 单文件至多 128 KiB。Issue/仓库任务可列出指定目录的直接子项（至多 256 项、64 KiB 条目数据），再按路径读取文件 | [github.ts](../src/github.ts)、[测试](../tests/github.test.ts) | 旧版默认分支读取通过；PR 版本读取待真实验收 |
 | R06 | 搜索代码与上下文 | OpenClaw 深评可对任务快照搜索字面量、返回路径与行号；ACP 使用现有 harness 工具 | [快照测试](../tests/review-snapshot.test.ts) | ACP 编码曾实测；OpenClaw 深评待验收 |
 | R07 | 读取 PR 差异 | 同仓开放 PR 按指定 base/head 比较语义列文件、状态、改名与可用补丁；文件数量和字节上限有遗漏提示。无 CI 日志 | [变更采集](../src/github-pull-context.ts)、[GitHub 测试](../tests/github.test.ts) | 待真实 opened/synchronize |
 | R07b | 自动评审材料不足 | 固定比较不可用或没有可见 hunk 增删行时不启动模型；已核验空比较单列。状态通知不计为完成代码评审。 | [连接器回归](../tests/connector.test.ts)、[HTTP 发布链路](../tests/pr-review-e2e.test.ts) | #24 仍待真实 H1/H2 验收 |
