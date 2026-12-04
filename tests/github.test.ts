@@ -79,6 +79,7 @@ function fixture(
     comments?: unknown[];
     issueState?: "open" | "closed";
     directory?: boolean;
+    directoryEntries?: unknown[];
     contentStatus?: number;
     size?: number;
   } = {},
@@ -144,9 +145,12 @@ function fixture(
       data = options.comments ?? [];
     else if (url.pathname.includes("/contents/") && options.contentStatus)
       return new Response("{}", { status: options.contentStatus });
-    else if (url.pathname.includes("/contents/"))
+    else if (
+      url.pathname.endsWith("/contents") ||
+      url.pathname.includes("/contents/")
+    )
       data = options.directory
-        ? []
+        ? (options.directoryEntries ?? [])
         : {
             type: "file",
             size: options.size ?? 5,
@@ -281,14 +285,26 @@ test("reads are scoped, marked untrusted and bounded", async () => {
     "%2e%2e/secret",
   ])
     await assert.rejects(client.readFile(task, path, () => {}));
-  assert.deepEqual(
-    await fixture({ directory: true }).client.readFile(
-      task,
-      "folder",
-      () => {},
-    ),
-    { untrusted: true, unavailable: "not_a_file" },
-  );
+  const listing = fixture({
+    directory: true,
+    directoryEntries: Array.from({ length: 257 }, (_, i) => ({
+      path: "file" + i,
+      type: "file",
+      download_url: "not exposed",
+    })),
+  });
+  const root = await listing.client.readFile(task, ".", () => {});
+  assert.deepEqual(root, {
+    untrusted: true,
+    path: ".",
+    directory: true,
+    entries: Array.from({ length: 256 }, (_, i) => ({
+      path: "file" + i,
+      type: "file",
+    })),
+    truncated: true,
+  });
+  assert.ok(listing.calls.some((x) => x.path === "/repos/org/repo/contents"));
   assert.deepEqual(
     await fixture({ size: 131073 }).client.readFile(task, "large", () => {}),
     { untrusted: true, unavailable: "file_too_large" },
@@ -587,7 +603,10 @@ test("only resolution accepts an unpinned PR; foreign heads, stale versions and 
     client.readFile(unpinned, "README.md", () => {}),
     AccessDenied,
   );
-  await assert.rejects(client.readPullDiff(task), AccessDenied);
+  await assert.rejects(
+    client.readPullDiff(task, () => {}),
+    AccessDenied,
+  );
   assert.ok(
     !calls.some(
       (c) => c.path.includes("/contents/") || c.path.includes("/compare/"),
@@ -772,7 +791,7 @@ test("pinned SHA compare preserves patch, rename and deletion, and disclose miss
       },
     ],
   });
-  const diff = await client.readPullDiff(pinned);
+  const diff = await client.readPullDiff(pinned, () => {});
   assert.deepEqual(diff.revision, revision);
   assert.equal(diff.files[0]?.patch, file.patch);
   assert.equal(diff.files[0]?.previousPath, "old.ts");
@@ -792,7 +811,10 @@ test("pinned compare evidence is discarded if the PR moves while reading it", as
       return [file];
     },
   });
-  await assert.rejects(client.readPullDiff(pinned), AccessDenied);
+  await assert.rejects(
+    client.readPullDiff(pinned, () => {}),
+    AccessDenied,
+  );
   assert.equal(fetched, true);
 });
 test("no stale comment is written after reconciliation scan; successful comment identifies exact version", async () => {
@@ -830,7 +852,7 @@ test("diff collector bounds files and reports both clipped patches and incomplet
         patch: i === 0 ? "@@ -0,0 +1 @@\n+" + "a".repeat(40000) : file.patch,
       })),
   });
-  const result = await client.readPullDiff(pinned);
+  const result = await client.readPullDiff(pinned, () => {});
   assert.equal(result.files.length, 100);
   assert.equal(result.files[0]?.patchStatus, "truncated");
   assert.equal(calls.filter((c) => c.path.includes("/compare/")).length, 1);
@@ -840,7 +862,7 @@ test("oversized compare response discloses missing evidence without returning pa
   const { client } = fixture({
     files: () => [{ ...file, patch: "x".repeat(4 * 1024 * 1024) }],
   });
-  const result = await client.readPullDiff(pinned);
+  const result = await client.readPullDiff(pinned, () => {});
   assert.deepEqual(result.files, []);
   assert.equal(result.changedFiles, 1);
   assert.ok(
@@ -852,12 +874,21 @@ test("diff collector does not return already fetched data after permission is re
     revokeOnSecondCheck: true,
     files: () => [file],
   });
-  await assert.rejects(client.readPullDiff(pinned), AccessDenied);
+  await assert.rejects(
+    client.readPullDiff(pinned, () => {}),
+    AccessDenied,
+  );
   assert.ok(calls.some((c) => c.path.includes("/compare/")));
 });
 test("native review publication requires an explicit binding grant, before listing reviews or writing", async () => {
   const { client, calls } = fixture();
-  await assert.rejects(client.publishReview(pinned, "review"), AccessDenied);
+  await assert.rejects(
+    client.publishReview(
+      { ...pinned, prompt: "/review @helper inspect" },
+      "review",
+    ),
+    AccessDenied,
+  );
   assert.ok(!calls.some((c) => c.path.includes("/reviews")));
 });
 
@@ -949,30 +980,31 @@ test("source grants require deep binding, authorized actor and unchanged PR befo
   }
 });
 
-test("unavailable comparison on an authorized automatic review exposes a coverage gap, never version drift or denial", async () => {
+test("temporary GET failure on automatic review is retried once, never bypassing authorization", async () => {
   const auto = {
     ...pinned,
     source: { event: "pull_request", action: "synchronize" },
   };
   const a = fixture({ compareStatus: 503 });
-  const data = await a.client.readPullDiff(auto);
-  assert.equal(data.files.length, 0);
   await assert.rejects(
-    fixture({ compareStatus: 404 }).client.readPullDiff(auto),
+    a.client.readPullDiff(auto, () => {}),
+    { status: 503 },
   );
-  assert.ok(data.limitations.length);
+  await assert.rejects(
+    fixture({ compareStatus: 404 }).client.readPullDiff(auto, () => {}),
+  );
   assert.equal(
     a.calls.filter((c) => c.path === "/repos/org/repo/pulls/5").length,
     2,
   );
   await assert.rejects(
-    fixture({ compareStatus: 403 }).client.readPullDiff(auto),
+    fixture({ compareStatus: 403 }).client.readPullDiff(auto, () => {}),
   );
   await assert.rejects(
     fixture({
       compareStatus: 503,
       revokeOnSecondCheck: true,
-    }).client.readPullDiff(auto),
+    }).client.readPullDiff(auto, () => {}),
     AccessDenied,
   );
 });

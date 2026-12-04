@@ -1,3 +1,4 @@
+import { recoverDiffRead } from "./review-read-recovery.js";
 import { boundedMergeFetch, collectMergeFacts } from "./github-merge-facts.js";
 import { clarificationComment } from "./github-clarification.js";
 import { z } from "zod";
@@ -16,6 +17,7 @@ import {
   AmbiguousExecution,
   PullTargetRejected,
   isAutomaticReview,
+  requestsNativeReview,
   type BindingLookup,
   type ChannelConfig,
   type GitHubClient,
@@ -30,6 +32,8 @@ const permissions = {
   pull_requests: "write",
 } as const;
 const MAX_FILE = 128 * 1024;
+const MAX_DIRECTORY_ENTRIES = 256;
+const MAX_DIRECTORY_BYTES = 64 * 1024;
 const MAX_COMMENT_PAGES = 10;
 export class OctokitGitHubClient implements GitHubClient {
   #app: App;
@@ -119,14 +123,19 @@ export class OctokitGitHubClient implements GitHubClient {
   async #authorized(
     task: Task,
     evidenceRead = false,
-    reaction?: "read" | "write",
+    discussionAccess?: "read" | "write",
   ): Promise<Octokit> {
     this.#binding(task, evidenceRead);
     await this.verifyManager(task);
-    const client = reaction
+    const client = discussionAccess
       ? await this.#installationClient(
           task,
-          { metadata: "read", pull_requests: "read", issues: reaction },
+          {
+            metadata: "read",
+            issues: task.target.kind === "issue" ? discussionAccess : "read",
+            pull_requests:
+              task.target.kind === "pull_request" ? discussionAccess : "read",
+          },
           true,
         )
       : evidenceRead
@@ -292,11 +301,24 @@ export class OctokitGitHubClient implements GitHubClient {
     await this.#authorized(task, true);
     return facts;
   }
-  async readPullDiff(task: Task) {
-    const client = await this.#authorized(task);
-    const initial = await this.#checkPull(client, task);
-    this.#binding(task);
-    return collectPullDiff(client, task, initial, () => this.authorize(task));
+  async readPullDiff(task: Task, check: () => void) {
+    const read = async (
+      stage: (value: "authorize" | "target" | "compare" | "recheck") => void,
+    ) => {
+      stage("authorize");
+      const client = await this.#authorized(task);
+      stage("target");
+      const initial = await this.#checkPull(client, task);
+      this.#binding(task);
+      stage("compare");
+      return collectPullDiff(client, task, initial, () => {
+        stage("recheck");
+        return this.authorize(task);
+      });
+    };
+    return isAutomaticReview(task)
+      ? recoverDiffRead(task.id, check, read)
+      : read(check);
   }
   async issueSourceGrant(task: Task, checkAssignment: () => void) {
     const checkScope = () => {
@@ -378,13 +400,15 @@ export class OctokitGitHubClient implements GitHubClient {
     path: string,
     checkAssignment: () => void,
   ): Promise<unknown> {
+    const rootDirectory = path === "." && task.target.kind !== "pull_request";
     if (
       typeof path !== "string" ||
       !path ||
       path.length > 1024 ||
       /[\\:%\x00-\x1f]/.test(path) ||
       path.startsWith("/") ||
-      path.split("/").some((p) => !p || p === ".." || p === ".")
+      (!rootDirectory &&
+        path.split("/").some((p) => !p || p === ".." || p === "."))
     )
       throw new Error("Invalid repository file path");
     const client = await this.#checkedClient(task);
@@ -405,7 +429,7 @@ export class OctokitGitHubClient implements GitHubClient {
       .request("GET /repos/{owner}/{repo}/contents/{path}", {
         owner: task.owner,
         repo: task.repo,
-        path,
+        path: rootDirectory ? "" : path,
       })
       .catch((error: unknown) => {
         if (error instanceof Error && "status" in error && error.status === 404)
@@ -414,7 +438,27 @@ export class OctokitGitHubClient implements GitHubClient {
       });
     if (!response) return { untrusted: true, unavailable: "file_unavailable" };
     const { data } = response;
-    if (Array.isArray(data) || data.type !== "file")
+    if (Array.isArray(data)) {
+      const entries: { path: string; type: string }[] = [];
+      let bytes = 0;
+      for (const entry of data.slice(0, MAX_DIRECTORY_ENTRIES)) {
+        if (typeof entry.path !== "string" || typeof entry.type !== "string")
+          throw Error("Invalid directory entry");
+        const item = { path: entry.path, type: entry.type };
+        const size = Buffer.byteLength(JSON.stringify(item)) + 1;
+        if (bytes + size > MAX_DIRECTORY_BYTES) break;
+        bytes += size;
+        entries.push(item);
+      }
+      return {
+        untrusted: true,
+        path,
+        directory: true,
+        entries,
+        truncated: entries.length < data.length,
+      };
+    }
+    if (data.type !== "file")
       return { untrusted: true, unavailable: "not_a_file" };
     if (data.size > MAX_FILE)
       return { untrusted: true, unavailable: "file_too_large" };
@@ -456,6 +500,8 @@ export class OctokitGitHubClient implements GitHubClient {
     );
   }
   async publishReview(task: Task, text: string) {
+    if (!requestsNativeReview(task))
+      throw new AccessDenied("No native review requested");
     const client = await this.#authorized(task).catch(() => {
       throw new AccessDenied(
         "Review authorization unavailable before dispatch",

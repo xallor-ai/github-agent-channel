@@ -371,7 +371,11 @@ export class PullCoordinator {
           // Generic execution authorization also requires an open, unchanged target, which
           // would hide exactly the terminal/drift facts this read is meant to report.
           // readFile checks the same target and then fences the lease before reading.
-          if (data.name !== "read_merge_facts" && data.name !== "read_file")
+          if (
+            data.name !== "read_merge_facts" &&
+            data.name !== "read_file" &&
+            data.name !== "read_pull_diff"
+          )
             await this.github.authorize(task);
           this.assignment(id, data.leaseToken, workerId);
           if (data.name === "read_file")
@@ -388,7 +392,21 @@ export class PullCoordinator {
             if (task.target.kind !== "pull_request" || !task.target.revision)
               throw new AccessDenied("No pinned PR");
             if (data.name === "read_pull_diff" && this.github.readPullDiff)
-              output = await this.github.readPullDiff(task);
+              output = await this.github.readPullDiff(task, () => {
+                this.assignment(id, data.leaseToken, workerId);
+                if (
+                  res.destroyed ||
+                  !credential ||
+                  this.authenticate(credential)?.deviceId !== workerId ||
+                  this.store.activeBinding(
+                    task.installationId,
+                    task.repositoryId,
+                  )?.id !== task.bindingId ||
+                  (isAutomaticReview(task) &&
+                    !this.store.reviewPublicationCurrent(task.id))
+                )
+                  throw new StaleAssignment();
+              });
             else if (
               data.name === "read_merge_facts" &&
               this.github.readMergeFacts

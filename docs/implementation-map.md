@@ -1,5 +1,11 @@
 # 当前实现地图：Channel v2
 
+Issue 评论和 PR 会话评论共用 GitHub API 路径。表情与澄清的安装令牌按任务目标申请写权限：Issue 用 Issues 写，PR 用 Pull requests 写；表情查找和历史回执对账申请只读令牌。通用读操作及写前的权限复查仍可能申请带讨论写权限的令牌。
+
+自动 PR 的差异读取由 GitHub 客户端在每次尝试时重新检查授权及版本；协调器检查当前任务和设备。恢复仅覆盖有明确暂时性 HTTP 响应的 GET，模型与发布流程不在重试范围。
+
+OpenClaw 输出、云端 outcome 验证和正式 Review 发布入口共享 requestsNativeReview 判定；自动评审或当前人类评论首个命令 /review 可以请求总评，仓库绑定决定是否有权发布。
+
 状态：本次实现纠偏后的源码地图，2026-11-25。目标是通用 GitHub Channel；目前实现 OpenClaw 分析适配器和 ACP 编码适配器。真实模型/仓库验收范围单列在[能力台账](capabilities.md)。
 
 仓库负责人、活动持久化、线程上下文与执行授权的区别见[产品边界对照](repository-owner-boundary.md)。
@@ -19,7 +25,11 @@
 5. result 必须为 status + 嵌套 outcome。云端保存摘要和 outcome 后 ACK；重复相同结果只确认，冲突拒绝。
 6. publication=none → skipped；comment/review/pull_request → worker 重新授权，按 policy 发布并保存 publicationReceipt；不确定则 unknown。
 
+Issue/仓库任务的文件工具可列出默认分支目录（仅当前层）；PR 读取仍固定 head，不回退默认分支。
+
 文件工具由 GitHub 客户端核验权限及目标后检查租约，再读取内容；固定版本 PR 在返回内容前重新授权。云端拒绝工具请求导致执行明确失败时，worker 仅在目标仍获授权时发布状态通知。
+
+多轮 OpenClaw 自动评审在前一轮使用工具后，末轮不再执行 Channel 客户端工具，只接收已有证据上的文字结论，不增加请求预算。Runtime 内置工具仍由部署配置限制。单轮和人工问答保持原有策略。
 
 规范模型没有 task 根级 commentId/issueNumber/result/commentUrl。commentId 只作为原始评论事件的 source.commentId；目标号在 target.number；文本在 outcome.text；外部地址在 publicationReceipt.url。产物必须明确包含 artifacts 和 publication，不做兼容推断。
 

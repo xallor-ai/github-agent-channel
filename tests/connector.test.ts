@@ -1,3 +1,4 @@
+import { mentionsBot } from "../src/github-mention.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { OpenClawConnector } from "../src/connector.js";
@@ -911,17 +912,19 @@ test("deep review searches then reads an unchanged file locally under fresh auth
       return Response.json(summary);
     },
   );
-  const result = await connector
-    .withReviewSource(prepareView)
-    .run(
-      { ...pr, reviewPolicy: { deepReview: true, nativeReview: true } },
-      async (name) => {
-        calls.push(name);
-        if (name === "read_pull_diff") return diff;
-        assert.equal(name, "review_access");
-        return { authorized: true };
-      },
-    );
+  const result = await connector.withReviewSource(prepareView).run(
+    {
+      ...pr,
+      prompt: "/review @helper inspect change",
+      reviewPolicy: { deepReview: true, nativeReview: true },
+    },
+    async (name) => {
+      calls.push(name);
+      if (name === "read_pull_diff") return diff;
+      assert.equal(name, "review_access");
+      return { authorized: true };
+    },
+  );
   assert.deepEqual(calls, [
     "read_pull_diff",
     "review_access",
@@ -1174,4 +1177,133 @@ test("a device with enhanced review enabled retains basic analysis on a comment-
   );
   assert.equal(calls, 1);
   assert.equal(result.publication.kind, "comment");
+});
+
+test("a PR conversation cannot promote a question or greeting to a GitHub Review", async () => {
+  for (const [prompt, kind] of [
+    ["Which environment?", "comment"],
+    ["Explain the text /review", "comment"],
+    ["/reviewer", "comment"],
+    ["    /review @helper example\n\n@helper what is this?", "comment"],
+    ["/review @helper inspect\n\n" + "-".repeat(513), "review"],
+    ["/review @helper check this change", "review"],
+  ]) {
+    const t = {
+      ...pr,
+      prompt: prompt!,
+      reviewPolicy: { deepReview: false, nativeReview: true },
+    };
+    const c = new OpenClawConnector(settings, "token", async () =>
+      Response.json(summary),
+    );
+    if (prompt?.includes("@helper")) assert.ok(mentionsBot(prompt, "helper"));
+    const result = await c.run(t, async () => diff);
+    assert.equal(result.publication.kind, kind);
+    validateTaskOutcome(t, result);
+    if (kind === "comment")
+      assert.throws(() =>
+        validateTaskOutcome(t, { ...result, publication: { kind: "review" } }),
+      );
+  }
+});
+
+test("automatic review reserves its final round for text after bounded tool reads", async () => {
+  const auto = {
+    ...pr,
+    source: { event: "pull_request", action: "synchronize" },
+  };
+  for (const cooperate of [true, false]) {
+    let models = 0,
+      reads = 0;
+    const c = new OpenClawConnector(
+      { ...settings, maxToolRounds: 2, timeoutMs: 5000 },
+      "token",
+      async (_, init) => {
+        const req = JSON.parse(String(init?.body));
+        models++;
+        if (models === 1) {
+          assert.equal(req.tool_choice, undefined);
+          return Response.json(call("read_file", { path: "impl.ts" }));
+        }
+        assert.equal(models, 2);
+        assert.equal(req.tool_choice, "none");
+        assert.equal(req.previous_response_id, "tool");
+        assert.match(req.input[0].output, /inspected-on-head/);
+        return Response.json(
+          cooperate ? summary : call("read_file", { path: "other.ts" }),
+        );
+      },
+    );
+    const promise = c.run(auto, async (name) => {
+      if (name === "read_pull_diff")
+        return {
+          ...diff,
+          files: [
+            { ...diff.files[0], patch: "@@ -0,0 +1 @@\n+newImplementation()" },
+          ],
+        };
+      assert.equal(name, "read_file");
+      reads++;
+      return { content: "inspected-on-head", revision };
+    });
+    if (cooperate) {
+      const r = await promise;
+      assert.equal(r.publication.kind, "comment");
+      assert.match(r.text, /Observed at the pinned head/);
+    } else await assert.rejects(promise, { code: "tool_round_limit" });
+    assert.equal(models, 2);
+    assert.equal(reads, 1);
+  }
+});
+
+test("default-branch tool can discover and read a file starting at the root", async () => {
+  for (const target of [
+    task.target,
+    { kind: "repository", ref: "refs/heads/main", sha: "b".repeat(40) },
+  ] as const) {
+    const paths: string[] = [];
+    let round = 0;
+    const connector = new OpenClawConnector(
+      { ...settings, timeoutMs: 5000 },
+      "token",
+      async (_, init) => {
+        const req = JSON.parse(String(init?.body));
+        if (++round === 1)
+          return Response.json(call("read_file", { path: "." }));
+        const received = JSON.parse(req.input[0].output);
+        if (round === 2) {
+          assert.equal(received.directory, true);
+          return Response.json(
+            call("read_file", { path: received.entries[0].path }),
+          );
+        }
+        assert.equal(received.content, "only-in-file");
+        return Response.json(summary);
+      },
+    );
+    const result = await connector.run(
+      { ...task, target },
+      async (name, args) => {
+        assert.equal(name, "read_file");
+        if (paths.length === 0) {
+          assert.deepEqual(args, { path: "." });
+          paths.push(".");
+          return {
+            directory: true,
+            untrusted: true,
+            entries: [{ path: "README.md", type: "file" }],
+            truncated: false,
+          };
+        }
+        assert.deepEqual(args, { path: "README.md" });
+        paths.push("README.md");
+        return { content: "only-in-file", untrusted: true };
+      },
+    );
+    assert.deepEqual(paths, [".", "README.md"]);
+    assert.equal(
+      result.publication.kind,
+      target.kind === "issue" ? "comment" : "none",
+    );
+  }
 });

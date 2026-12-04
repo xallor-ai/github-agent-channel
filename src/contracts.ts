@@ -184,7 +184,7 @@ export interface GitHubClient {
   reconcileOwnerReaction?(task: Task): Promise<number | null>;
   authorize(task: Task): Promise<void>;
   resolvePullRevision?(task: Task): Promise<PullRevision>;
-  readPullDiff?(task: Task): Promise<unknown>;
+  readPullDiff?(task: Task, check: () => void): Promise<unknown>;
   readMergeFacts?(task: Task): Promise<MergeFacts>;
   issueSourceGrant?(
     task: Task,
@@ -251,3 +251,25 @@ export type BindingLookup = (
   installationId: number,
   repositoryId: number,
 ) => Binding | undefined;
+
+export const reviewCommand = /^\/review(?=[ \t\r\n]|$)/;
+
+// Review is a public GitHub artifact. Only the current request, never an earlier
+// message, PR title, diff or an agent response, can select it.
+export function requestsNativeReview(
+  task: Pick<
+    Task,
+    "target" | "source" | "prompt" | "continuation" | "questionChoices"
+  >,
+): boolean {
+  return (
+    task.target.kind === "pull_request" &&
+    !task.continuation &&
+    !task.questionChoices &&
+    (isAutomaticReview(task) ||
+      (task.source.event === "issue_comment" &&
+        task.source.action === "created" &&
+        !!task.source.commentId &&
+        reviewCommand.test(task.prompt)))
+  );
+}
