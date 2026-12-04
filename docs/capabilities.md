@@ -30,6 +30,8 @@ PR 会话发布类型：[连接器回归](../tests/connector.test.ts)覆盖普�
 
 现网 PR 文件读取：[xallor#215 的回执](https://github.com/xallor-ai/xallor/pull/215#issuecomment-7215330874) 对应 head `403ac77`。修正外部网关后，新委派的 diff 及文件读取分别耗时 17.98s、19.73s，均成功；这不是原 opened 事件重跑或失败通知的现网证据。
 
+[自动评审末轮回归](../tests/connector.test.ts)验证复用已读证据时可发布文字、模型仍要工具时不执行额外调用。通过与否仍以对应 head 的公开回执核验。
+
 ## 状态和证据口径
 
 - **已实现**：代码存在，并列出测试或源码入口；不自动代表线上已验收。
