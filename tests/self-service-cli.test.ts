@@ -511,6 +511,12 @@ test("repo list pages local registrations and only discloses live matches for th
       enabled,
     });
   try {
+    db.remember(origin, fixtureAgent, {
+      ...f.record,
+      repo: "prior-device",
+      repositoryId: 99,
+      deviceId: "retired-device",
+    });
     add("first", 1);
     add("denied", 2);
     add("other-owner", 3, "outsider");
@@ -528,6 +534,10 @@ test("repo list pages local registrations and only discloses live matches for th
   }
   const calls: string[] = [];
   const verify: typeof fetch = async (url, init) => {
+    if (String(url) === origin + "/connector/v2/devices/self") {
+      assert.deepEqual(JSON.parse(String(init?.body)), {});
+      return Response.json({ deviceId: f.record.deviceId });
+    }
     assert.equal(String(url), origin + "/connector/v2/bindings/read");
     assert.equal(
       new Headers(init?.headers).get("authorization"),
@@ -559,7 +569,7 @@ test("repo list pages local registrations and only discloses live matches for th
     [["first", 10]],
   );
   assert.equal(first.unconfirmed, 1);
-  assert.equal(first.nextCursor, 2);
+  assert.equal(first.nextCursor, 3);
   assert.ok(!JSON.stringify(first).includes("denied"));
   const last = await listRepoCommand(
     "Xallor-AI",

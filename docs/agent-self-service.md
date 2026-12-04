@@ -51,7 +51,7 @@ docker compose -f ./agent-data/.channel-agent/compose.yaml exec -T agent node di
 
 在同一台已授权设备上更换负责 Agent：选用指向新 Agent 的本机配置并再次显式 `apply`。修改本地文件本身不改变远端绑定；领取任务或读取活动时身份须与绑定一致。当前不支持另一台设备接管已有绑定。
 
-**按 owner 盘点本设备负责的仓库。** `npm run channel -- agent repo list xallor-ai agent.local.yaml`。该命令只查询这份状态库里本机已启用、且属于当前服务和运行时的登记记录，不列出 GitHub App 安装范围内的全部仓库。它用设备凭据逐个核对服务端绑定，返回确认过的仓库、当前修订、自动分诊和自动评审设置。服务端已明确返回未启用或身份不匹配的项计入 `notCurrent`；请求失败、无权读取或响应无法核实的项只返回计数 `unconfirmed`，不披露缓存仓库名；计数非零不能解读为所有仓库都已核实。命令不申请写权限，也不代替组织管理员操作。默认每页核验 5 条本地记录，可在配置路径后传入 `after limit`（最多 10 条）；若有下一页，沿用同一配置和 owner，传入返回的 `nextCursor`。网络异常可重新查询同一页。
+**按 owner 盘点本设备负责的仓库。** `npm run channel -- agent repo list xallor-ai agent.local.yaml`。该命令只查询这份状态库里本机已启用、且属于当前服务和运行时的登记记录，不列出 GitHub App 安装范围内的全部仓库。有本机收件库时先用设备凭据查询本次配对的设备 ID，再按设备过滤、分页并逐仓核对服务端绑定，返回确认过的仓库、当前修订、自动分诊和自动评审设置。服务端已明确返回未启用或身份不匹配的项计入 `notCurrent`；请求失败、无权读取或响应无法核实的项只返回计数 `unconfirmed`，不披露缓存仓库名；计数非零不能解读为所有仓库都已核实。不向 GitHub 仓库写入，也不代替组织管理员操作。与单仓状态查询一样，若服务端确认原配置者已失去管理权，会按既有撤权规则停用对应绑定；临时网络失败不会据此停用。默认每页核验 5 条本地记录，可在配置路径后传入 `after limit`（最多 10 条）；若有下一页，沿用同一配置和 owner，传入返回的 `nextCursor`。网络异常可重新查询同一页。
 
 **读取状态。** `npm run channel -- agent repo status xallor.local.yaml agent.local.yaml` 仅读取。返回本地 `desired`、本机 Agent、服务器保存的 `binding`（含修订；未登记则为 null）和 `effective`。状态 `active` 表示远端绑定与本地要求匹配；`disabled` 表示确认已停用；`local_pending` / `disable_pending` 表示本地启用或停用要求尚未达成。
 

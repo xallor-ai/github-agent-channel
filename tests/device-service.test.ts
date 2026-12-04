@@ -139,6 +139,19 @@ test("pairing is bound to an expiring one-use invitation and a GitHub numeric id
   const paired = await pair(ownInvite, ownToken);
   assert.equal(paired.status, 201);
   const who = await paired.json();
+  assert.deepEqual(
+    await (await post(base + "/devices/self", ownToken, {})).json(),
+    { deviceId: who.deviceId },
+  );
+  assert.equal(
+    (await post(base + "/devices/self", "not-the-device", {})).status,
+    401,
+  );
+  assert.equal(
+    (await post(base + "/devices/self", ownToken, { deviceId: "other" }))
+      .status,
+    400,
+  );
   assert.deepEqual(device.authenticate(ownToken), who);
   device.close();
   device = new DeviceService(options);

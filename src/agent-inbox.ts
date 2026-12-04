@@ -534,23 +534,24 @@ export function localBindingPage(
   origin: string,
   profile: RuntimeProfile,
   owner: string,
+  deviceId: string,
   after: number,
   limit: number,
 ) {
   const path = stateFile + ".inbox";
-  if (!existsSync(path)) return [];
   const db = new DatabaseSync(path, { readOnly: true });
   try {
     if (!requireSchemaVersion(db, inboxLayout, 2))
       throw Error("Local activity inbox is uninitialized");
     return db
       .prepare(
-        "SELECT seq,owner,repo,deviceId,repositoryId,installationId FROM bindings WHERE origin=? AND profile=? AND owner=? COLLATE NOCASE AND enabled=1 AND seq>? ORDER BY seq LIMIT ?",
+        "SELECT seq,owner,repo,deviceId,repositoryId,installationId FROM bindings WHERE origin=? AND profile=? AND owner=? COLLATE NOCASE AND deviceId=? AND enabled=1 AND seq>? ORDER BY seq LIMIT ?",
       )
       .all(
         new URL(origin).origin,
         profileKey(profile),
         owner,
+        deviceId,
         after,
         limit + 1,
       );

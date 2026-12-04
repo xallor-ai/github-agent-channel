@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import {
   openSync,
+  existsSync,
   closeSync,
   readSync,
   readFileSync,
@@ -198,14 +199,25 @@ export async function listRepoCommand(
   const config = readAgentSettings(configPath),
     profile = runtimeProfile(config.runtime),
     client = loadChannelClient(configPath, config);
-  const page = localBindingPage(
-    config.stateFile,
-    client.baseUrl,
-    profile,
-    owner,
-    after,
-    limit,
-  );
+  const page = existsSync(config.stateFile + ".inbox")
+    ? localBindingPage(
+        config.stateFile,
+        client.baseUrl,
+        profile,
+        owner,
+        (
+          await post(
+            client,
+            "/connector/v2/devices/self",
+            {},
+            z.strictObject({ deviceId: device }),
+            fetcher,
+          )
+        ).deviceId,
+        after,
+        limit,
+      )
+    : [];
   const repositories: {
     owner: string;
     repo: string;
