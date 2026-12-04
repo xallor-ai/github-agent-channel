@@ -5,9 +5,11 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ActivityInbox } from "../src/agent-inbox.js";
+import { listRepoCommand } from "../src/self-service-cli.js";
 import { DeviceService } from "../src/device-service.js";
 import { TaskStore } from "../src/store.js";
 
@@ -139,6 +141,19 @@ test("pairing is bound to an expiring one-use invitation and a GitHub numeric id
   const paired = await pair(ownInvite, ownToken);
   assert.equal(paired.status, 201);
   const who = await paired.json();
+  assert.deepEqual(
+    await (await post(base + "/devices/self", ownToken, {})).json(),
+    { deviceId: who.deviceId },
+  );
+  assert.equal(
+    (await post(base + "/devices/self", "not-the-device", {})).status,
+    401,
+  );
+  assert.equal(
+    (await post(base + "/devices/self", ownToken, { deviceId: "other" }))
+      .status,
+    400,
+  );
   assert.deepEqual(device.authenticate(ownToken), who);
   device.close();
   device = new DeviceService(options);
@@ -195,6 +210,47 @@ test("pairing is bound to an expiring one-use invitation and a GitHub numeric id
       limit: 25,
       ...overrides,
     });
+  // A stale registration in the authenticated device's own local cache must
+  // not expose the device that now holds the server-side binding.
+  const origin = "http://127.0.0.1:" + addr.port,
+    cfg = join(dir, "inventory.json");
+  const stateFile = join(dir, "stale.db");
+  const previous = device.authenticate(otherToken)!;
+  writeFileSync(join(dir, "inventory-token"), otherToken, { mode: 0o600 });
+  writeFileSync(
+    cfg,
+    JSON.stringify({
+      channel: { baseUrl: origin, tokenFile: "inventory-token" },
+      runtime: {
+        type: "openclaw",
+        agentId: fixtureAgent.id,
+        baseUrl: "http://127.0.0.1:18789",
+        tokenFile: "unused-model-token",
+        timeoutMs: 1000,
+        maxToolRounds: 2,
+      },
+      stateFile,
+      pollIntervalMs: 1000,
+      requestTimeoutMs: 5000,
+    }),
+  );
+  const inbox = new ActivityInbox(stateFile);
+  try {
+    inbox.remember(origin, fixtureAgent, {
+      ...selection,
+      deviceId: previous.deviceId,
+      repositoryId,
+      installationId,
+      revision: 1,
+      enabled: true,
+    });
+  } finally {
+    inbox.close();
+  }
+  const inventory = await listRepoCommand(selection.owner, cfg);
+  assert.deepEqual(inventory.repositories, []);
+  assert.equal(inventory.notCurrent, 1);
+  assert.equal(inventory.unconfirmed, 0);
   const beforeFeeds = githubCalls;
   for (const [credential, overrides] of [
     [otherToken, {}],

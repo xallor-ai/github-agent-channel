@@ -15,6 +15,7 @@ import { join } from "node:path";
 import {
   activitiesCommand,
   inboxCommand,
+  listRepoCommand,
   adminCommand,
   pairCommand,
   repoCommand,
@@ -485,5 +486,122 @@ test("local inbox requires a live matching binding before exposing the persisted
     await assert.rejects(
       view(fetcher),
       (e) => e instanceof Error && !e.message.includes(excerpt),
+    );
+});
+
+test("repo list pages local registrations and only discloses live matches for the selected owner and runtime", async (t) => {
+  const f = fixture(t);
+  writeFileSync(f.token, "device-secret");
+  const file = join(f.dir, "state.db"),
+    db = new ActivityInbox(file),
+    origin = "https://channel.example";
+  const add = (
+    repo: string,
+    repositoryId: number,
+    owner = "xallor-ai",
+    base = origin,
+    profile = fixtureAgent,
+    enabled = true,
+  ) =>
+    db.remember(base, profile, {
+      ...f.record,
+      repo,
+      owner,
+      repositoryId,
+      enabled,
+    });
+  try {
+    db.remember(origin, fixtureAgent, {
+      ...f.record,
+      repo: "prior-device",
+      repositoryId: 99,
+      deviceId: "retired-device",
+    });
+    add("first", 1);
+    add("denied", 2);
+    add("other-owner", 3, "outsider");
+    add("reassigned", 4);
+    add("last", 5);
+    add("other-server", 6, "xallor-ai", "https://elsewhere.example");
+    add("disabled", 7, "xallor-ai", origin, fixtureAgent, false);
+    db.remember(
+      origin,
+      { ...fixtureAgent, id: "other" },
+      { ...f.record, repo: "other-runtime", repositoryId: 8 },
+    );
+  } finally {
+    db.close();
+  }
+  const calls: string[] = [];
+  const verify: typeof fetch = async (url, init) => {
+    if (String(url) === origin + "/connector/v2/devices/self") {
+      assert.deepEqual(JSON.parse(String(init?.body)), {});
+      return Response.json({ deviceId: f.record.deviceId });
+    }
+    assert.equal(String(url), origin + "/connector/v2/bindings/read");
+    assert.equal(
+      new Headers(init?.headers).get("authorization"),
+      "Bearer device-secret",
+    );
+    const b = JSON.parse(String(init?.body));
+    assert.deepEqual(Object.keys(b).sort(), ["owner", "repo"]);
+    calls.push(b.repo);
+    if (b.repo === "denied")
+      return Response.json(
+        { error: "administrator_permission" },
+        { status: 403 },
+      );
+    const ids: Record<string, number> = { first: 1, reassigned: 4, last: 5 };
+    return Response.json({
+      binding: {
+        ...f.record,
+        repo: b.repo,
+        repositoryId: ids[b.repo],
+        deviceId: b.repo === "reassigned" ? "other-device" : f.record.deviceId,
+        revision: 10,
+      },
+      coverage,
+    });
+  };
+  const first = await listRepoCommand("Xallor-AI", f.config, 0, 2, verify);
+  assert.deepEqual(
+    first.repositories.map((x) => [x.repo, x.revision]),
+    [["first", 10]],
+  );
+  assert.equal(first.unconfirmed, 1);
+  assert.equal(first.nextCursor, 3);
+  assert.ok(!JSON.stringify(first).includes("denied"));
+  const last = await listRepoCommand(
+    "Xallor-AI",
+    f.config,
+    first.nextCursor!,
+    2,
+    verify,
+  );
+  assert.deepEqual(
+    last.repositories.map((x) => x.repo),
+    ["last"],
+  );
+  assert.equal(last.unconfirmed, 0);
+  assert.equal(last.notCurrent, 1);
+  assert.equal(last.nextCursor, null);
+  assert.deepEqual(calls, ["first", "denied", "reassigned", "last"]);
+});
+test("repo list without local registrations neither scans GitHub nor initializes a database", async (t) => {
+  const f = fixture(t);
+  writeFileSync(f.token, "device-secret");
+  const lookup: typeof fetch = async () =>
+    assert.fail("unexpected network request");
+  const view = await listRepoCommand("org", f.config, 0, 5, lookup);
+  assert.deepEqual(view.repositories, []);
+  assert.equal(view.nextCursor, null);
+  assert.equal(existsSync(join(f.dir, "state.db.inbox")), false);
+  for (const [after, limit] of [
+    [-1, 5],
+    [0, 11],
+    [0, 0],
+  ])
+    await assert.rejects(
+      listRepoCommand("org", f.config, after, limit, lookup),
     );
 });

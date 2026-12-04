@@ -10,6 +10,7 @@ import { buildDoctorReport, runComposeLifecycle } from "./lifecycle.js";
 import {
   activitiesCommand,
   inboxCommand,
+  listRepoCommand,
   adminCommand,
   pairCommand,
   repoCommand,
@@ -21,7 +22,7 @@ function help() {
     "github-agent-channel\n  init [directory] (ECS configuration)\n  agent init [directory]\n  agent check|run [agent-config]\n  agent deploy render [agent-config] [output-dir]\n  agent deploy up|down|status [output-dir]\n  config check [path]\n  config print-public [path]\n  doctor [path] (offline configuration and Compose checks)\n  deploy render [path] [output-dir]\n  deploy up|down|status [output-dir]\n",
   );
   console.log(
-    "  admin invite <channel-url> <github-user-id> <new-invite-file>\n  admin revoke <channel-url> <device-id>\n  agent pair <invite-file> [agent-config]\n  agent repo status|apply <declaration.yaml> [agent-config]\n  agent repo activities|inbox <declaration.yaml> [agent-config] [after] [limit]",
+    "  admin invite <channel-url> <github-user-id> <new-invite-file>\n  admin revoke <channel-url> <device-id>\n  agent pair <invite-file> [agent-config]\n  agent repo list <owner> [agent-config] [after] [limit]\n  agent repo status|apply <declaration.yaml> [agent-config]\n  agent repo activities|inbox <declaration.yaml> [agent-config] [after] [limit]",
   );
 }
 async function main(argv: string[]) {
@@ -69,6 +70,29 @@ async function main(argv: string[]) {
     }
     if (action === "repo") {
       const op = argv[2];
+      if (op === "list") {
+        if (
+          !argv[3] ||
+          argv.length > 7 ||
+          argv.slice(5).some((s) => !/^\d+$/.test(s))
+        )
+          throw Error(
+            "Use: agent repo list <owner> [agent-config] [after] [limit]",
+          );
+        console.log(
+          JSON.stringify(
+            await listRepoCommand(
+              argv[3],
+              resolve(argv[4] ?? "agent.local.yaml"),
+              Number(argv[5] ?? 0),
+              Number(argv[6] ?? 5),
+            ),
+            null,
+            2,
+          ),
+        );
+        return;
+      }
       if (op === "activities" || op === "inbox") {
         if (
           !argv[3] ||

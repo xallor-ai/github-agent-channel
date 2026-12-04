@@ -51,6 +51,7 @@ const paths = {
   invite: "/admin/device-invites",
   revoke: "/admin/device-revoke",
   pair: "/connector/v2/devices/pair",
+  self: "/connector/v2/devices/self",
   read: "/connector/v2/bindings/read",
   apply: "/connector/v2/bindings/apply",
   activities: "/connector/v2/activities",
@@ -407,6 +408,13 @@ export class DeviceService {
         if (!credential || !this.authenticate(credential))
           throw new Rejection(401, "device_unauthorized");
         const body = await jsonBody(req);
+        if (path === paths.self) {
+          z.strictObject({}).parse(body);
+          const current = this.authenticate(credential);
+          if (!current) throw new Rejection(401, "device_unauthorized");
+          send(200, { deviceId: current.deviceId });
+          return true;
+        }
         const change = path === paths.apply ? update.parse(body) : undefined;
         const feed =
           path === paths.activities
