@@ -61,13 +61,27 @@ export class DeliveryWorker {
           const code = noticeFailureCode(delivery.error);
           if (!code || delivery.target.kind === "repository")
             throw new AccessDenied("No failure notice requested");
+          const failedDiff =
+            code === "tool_call_failed" &&
+            delivery.runtime === null &&
+            this.store
+              .toolAudit(delivery.id)
+              .some(
+                (a) =>
+                  a.name === "read_pull_diff" &&
+                  a.failed > 0 &&
+                  !a.succeeded &&
+                  a.lastFailure === "upstream_unavailable",
+              );
           const result = await this.github.publishComment(
             delivery,
             code === "review_diff_unavailable" &&
               delivery.target.kind === "pull_request" &&
               delivery.target.revision
               ? `代码评审未完成：没有取得本次提交的可用差异。base ${delivery.target.revision.baseSha}，head ${delivery.target.revision.headSha}。本通知不是评审结论。任务 ID：${delivery.id}`
-              : `本次任务未生成可发布的分析。原因：\`${code}\`。维护者可按任务 ID ${delivery.id} 查看执行记录。`,
+              : failedDiff
+                ? `代码评审未完成：读取本版 PR 差异时上游不可用，本任务不再尝试。任务 ID：${delivery.id}`
+                : `本次任务未生成可发布的分析。原因：\`${code}\`。维护者可按任务 ID ${delivery.id} 查看执行记录。`,
           );
           this.store.markDelivery(delivery.id, "sent", {
             kind: "comment",

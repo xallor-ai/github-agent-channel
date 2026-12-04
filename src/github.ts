@@ -1,3 +1,4 @@
+import { recoverDiffRead } from "./review-read-recovery.js";
 import { boundedMergeFetch, collectMergeFacts } from "./github-merge-facts.js";
 import { clarificationComment } from "./github-clarification.js";
 import { z } from "zod";
@@ -292,11 +293,24 @@ export class OctokitGitHubClient implements GitHubClient {
     await this.#authorized(task, true);
     return facts;
   }
-  async readPullDiff(task: Task) {
-    const client = await this.#authorized(task);
-    const initial = await this.#checkPull(client, task);
-    this.#binding(task);
-    return collectPullDiff(client, task, initial, () => this.authorize(task));
+  async readPullDiff(task: Task, check: () => void) {
+    const read = async (
+      stage: (value: "authorize" | "target" | "compare" | "recheck") => void,
+    ) => {
+      stage("authorize");
+      const client = await this.#authorized(task);
+      stage("target");
+      const initial = await this.#checkPull(client, task);
+      this.#binding(task);
+      stage("compare");
+      return collectPullDiff(client, task, initial, () => {
+        stage("recheck");
+        return this.authorize(task);
+      });
+    };
+    return isAutomaticReview(task)
+      ? recoverDiffRead(task.id, check, read)
+      : read(check);
   }
   async issueSourceGrant(task: Task, checkAssignment: () => void) {
     const checkScope = () => {

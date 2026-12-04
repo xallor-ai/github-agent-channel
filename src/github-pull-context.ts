@@ -1,3 +1,4 @@
+import { transientGet } from "./review-read-recovery.js";
 import { z } from "zod";
 import type { Octokit } from "@octokit/core";
 import {
@@ -188,6 +189,7 @@ export async function collectPullDiff(
       !["opened", "synchronize"].includes(task.source.action ?? "")
     )
       throw error;
+    if (transientGet(error)) throw error;
     const status =
       error && typeof error === "object" && "status" in error
         ? error.status

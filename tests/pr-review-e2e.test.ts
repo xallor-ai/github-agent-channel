@@ -112,6 +112,7 @@ async function fixture(
     [emptyCommit, "THIRD_ONLY"], // New commit, unchanged PR diff.
     [rewritten, "REWRITTEN_ONLY"],
   ]);
+  let compareFailure: (() => Response | undefined) | undefined;
   const filesRead: string[] = [];
   const gitTransport: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
@@ -228,6 +229,8 @@ async function fixture(
     ) {
       const requested = path.split("...")[1]!;
       filesRead.push(requested);
+      const failure = compareFailure?.();
+      if (failure) return failure;
       return json({
         base_commit: { sha: baseSha },
         files: [
@@ -428,6 +431,9 @@ async function fixture(
     },
     loseReviewAcknowledgement: () => {
       loseNextReview = true;
+    },
+    onCompare(fn: () => Response | undefined) {
+      compareFailure = fn;
     },
     filesRead,
     replies,
@@ -1480,3 +1486,61 @@ test("a gateway timeout during a pinned file read yields one failure comment, no
     notices[0].includes(taskId) && notices[0].includes("tool_call_failed"),
   );
 });
+
+for (const mode of [
+  "recovered",
+  "persistent",
+  "revoked",
+  "changed",
+  "closed",
+  "long-wait",
+] as const) {
+  test("synchronize with transient compare GET: " + mode, async (t) => {
+    const f = await fixture(t);
+    f.setHead(h2);
+    const { taskId } = await f.pr("synchronize", h2);
+    let models = 0,
+      reads = 0;
+    f.onCompare(() => {
+      reads++;
+      if (reads === 1) {
+        if (mode === "changed") f.setHead(h3);
+        if (mode === "revoked") f.setReviewerAccess(false);
+        if (mode === "closed") f.closePr();
+        return new Response("{}", {
+          status: 503,
+          headers: { "retry-after": mode === "long-wait" ? "60" : "0" },
+        });
+      }
+      if (mode === "persistent") return new Response("{}", { status: 503 });
+    });
+    const agent = f.agentWith(async () => {
+      models++;
+      return json({
+        id: "only",
+        status: "completed",
+        output: [
+          {
+            type: "message",
+            role: "assistant",
+            content: [{ type: "output_text", text: "Inspected SECOND_ONLY" }],
+          },
+        ],
+      });
+    });
+    await agent.once();
+    await f.publisher.tick();
+    await f.publisher.tick();
+    assert.equal(models, mode === "recovered" ? 1 : 0);
+    assert.equal(reads, mode === "recovered" || mode === "persistent" ? 2 : 1);
+    assert.equal(f.reviews.length, models);
+    if (models) assert.equal(f.reviews[0]?.commit_id, h2);
+    const notices = mode === "persistent" || mode === "long-wait";
+    assert.equal(f.replies.length, notices ? 1 : 0);
+    if (notices) {
+      assert.match(f.replies[0]!, /本任务不再尝试/);
+      assert.ok(f.replies[0]!.includes(h2));
+    }
+    assert.equal(f.store.get(taskId)?.status, models ? "succeeded" : "failed");
+  });
+}

@@ -184,7 +184,7 @@ export interface GitHubClient {
   reconcileOwnerReaction?(task: Task): Promise<number | null>;
   authorize(task: Task): Promise<void>;
   resolvePullRevision?(task: Task): Promise<PullRevision>;
-  readPullDiff?(task: Task): Promise<unknown>;
+  readPullDiff?(task: Task, check: () => void): Promise<unknown>;
   readMergeFacts?(task: Task): Promise<MergeFacts>;
   issueSourceGrant?(
     task: Task,
