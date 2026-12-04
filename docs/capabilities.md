@@ -10,7 +10,9 @@ PR 会话发布类型：[连接器回归](../tests/connector.test.ts)覆盖普�
 
 本表适用当前 v2 实现（现场证据更新至 2026-12-04；候选测试不等同生产部署）。配置、协议、状态库均不兼容旧版。代码路径在本地测试；真实环境列明确区分实际验收、故障注入测试与未实现范围。
 
-**验收边界：** 生产记录证明指定任务确实执行和发布；候选镜像使用真实 App、模型和独立任务库的记录只证明候选路径。部署后的 PR 续办和收件回执仍需单独核验。组织安装可覆盖多个仓库，但目前负责人和写入策略按仓库绑定；未提供成员、团队或组织设置的管理操作。
+**验收边界：** 生产记录证明指定任务确实执行和发布；候选镜像使用真实 App、模型和独立任务库的记录只证明候选路径。组织安装可覆盖多个仓库，但目前负责人和写入策略按仓库绑定；未提供成员、团队或组织设置的管理操作。
+
+**Issue 标签分诊（#48）：** 当前 OpenClaw 可以分析 Issue，未提供修改标签的 Channel 动作。[同仓对照](https://github.com/xallor-ai/github-agent-channel/issues/48#issuecomment-7405997379)：App API 能写入标签；从 Issue 委派同样的操作时，机器人说明无法修改，GitHub 标签未变。
 
 合并问答（#23）已在生产身份下验证，见 R07c。
 
@@ -18,15 +20,15 @@ PR 会话发布类型：[连接器回归](../tests/connector.test.ts)覆盖普�
 
 另外，北京时间 2026-11-27 08:00 用操作者身份对真实开放的 [PR #31](https://github.com/xallor-ai/github-agent-channel/pull/31) 调用取证代码：任务原 head `c25b5e94`，实际读到 `f6c3b814`，共同 base `65d2bf17`。独立 GitHub 查询前后版本一致。GitHub 报 39 个变更文件，本次实际准备 16 个（15 个补丁标为完整，1 个截断，23 个文件未提供）。这是读取和限量的证据，没有触发线上任务或 Review。
 
-| 原线程澄清（C4/C5/C6/C7、W1/W3） | 开发分支证据 | 未验收或不支持 |
+| 原线程澄清（C4/C5/C6/C7、W1/W3） | 实现与回归 | 生产证据与限制 |
 | --- | --- | --- |
 | 分析缺少输入时提问 | OpenClaw 只能在已受理的人类会话评论中提出结构化问题；[发布核验](../tests/github-clarification.test.ts)区分请求与实际发出的 Bot 评论，并保留 GitHub 创建时间。 | 其他 Runtime、自动 PR 总评、Issue 正文和仓库观察不开放此能力。 |
-| 不带 @ 续办 | [签名 HTTP / SQLite 联测](../tests/pr-review-e2e.test.ts)覆盖 H1 提问、未知写入只读核实、H2 同人作答、新版本回帖；[账本测试](../tests/clarification-ledger.test.ts)覆盖多问选择、重复投递和原任务追踪。 | [线上 Issue 续办](https://github.com/xallor-ai/github-agent-channel/issues/21#issuecomment-7400490593)已通过；[隔离候选版 PR 无 @ 续办](https://github.com/xallor-ai/github-agent-channel/issues/21#issuecomment-7401828786)已验证真实提问和答复回执，不代验生产切换或模型建议正确性。 |
+| 不带 @ 续办 | [签名 HTTP / SQLite 联测](../tests/pr-review-e2e.test.ts)覆盖 H1 提问、未知写入只读核实、H2 同人作答、新版本回帖；[账本测试](../tests/clarification-ledger.test.ts)覆盖多问选择、重复投递和原任务追踪。 | [线上 Issue 续办](https://github.com/xallor-ai/github-agent-channel/issues/21#issuecomment-7400490593)已通过；生产 PR #46 中，[机器人提问](https://github.com/xallor-ai/github-agent-channel/pull/46#issuecomment-7402887083)后，[原发起人未再次提及机器人便作答](https://github.com/xallor-ai/github-agent-channel/pull/46#issuecomment-7402923136)，收到[同一 PR 的后续回复](https://github.com/xallor-ai/github-agent-channel/pull/46#issuecomment-7402938521)。这是澄清续办，不是代码续改。 |
 
-| 负责人收件（C1/C5/C6） | 当前实现及验收证据 | 仍缺少什么 |
+| 负责人收件（C1/C5/C6） | 实现与回归 | 生产证据与限制 |
 | --- | --- | --- |
 | 普通讨论和明确提及 | [双设备 HTTP/SQLite 联测](../tests/self-service-e2e.test.ts)：按事件持久接收；离线、只领取或只读活动均不生成公开回执。 | [绑定与活动核验](https://github.com/xallor-ai/github-agent-channel/issues/20#issuecomment-7400516699)：普通评论已送达并记为 silent_by_policy，未创建执行任务。 |
-| 原评论 👀 | 同一联测中，明确提及在确认收件后获得一个 App reaction ID；普通讨论没有。重启和重复投递不重复写，最终评论有独立 ID。[异常分支](../tests/github-reaction.test.ts)覆盖不明写入及只读对账。 | [PR 原评论](https://github.com/xallor-ai/github-agent-channel/pull/38#issuecomment-7398227952)：旧令牌 403；单仓 PR 写权限探针取得 reaction 493134049。[候选代码对新评论的实测](https://github.com/xallor-ai/github-agent-channel/pull/39#issuecomment-7398501430)获得同一 Bot 的 reaction 493142285。探针不改原任务失败记录；Issue 自动及离线收件见[线上离线/重投对照](https://github.com/xallor-ai/github-agent-channel/issues/22#issuecomment-7400489571)；PR 自动收件仍需生产验收。 |
+| 原评论 👀 | 同一联测中，明确提及在确认收件后获得一个 App reaction ID；普通讨论没有。重启和重复投递不重复写，最终评论有独立 ID。[异常分支](../tests/github-reaction.test.ts)覆盖不明写入及只读对账。 | [Issue 离线收件与重投](https://github.com/xallor-ai/github-agent-channel/issues/22#issuecomment-7400489571)；[生产 PR #46](https://github.com/xallor-ai/github-agent-channel/pull/46#issuecomment-7402969857) 的明确提及和同人澄清答复各有一个 Bot 👀。表情确认收件，不表示任务完成。 |
 
 现网 PR 文件读取：[xallor#215 的回执](https://github.com/xallor-ai/xallor/pull/215#issuecomment-7215330874) 对应 head `403ac77`。修正外部网关后，新委派的 diff 及文件读取分别耗时 17.98s、19.73s，均成功；这不是原 opened 事件重跑或失败通知的现网证据。
 
