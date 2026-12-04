@@ -16,6 +16,7 @@ import {
   AmbiguousExecution,
   PullTargetRejected,
   isAutomaticReview,
+  requestsNativeReview,
   type BindingLookup,
   type ChannelConfig,
   type GitHubClient,
@@ -456,6 +457,8 @@ export class OctokitGitHubClient implements GitHubClient {
     );
   }
   async publishReview(task: Task, text: string) {
+    if (!requestsNativeReview(task))
+      throw new AccessDenied("No native review requested");
     const client = await this.#authorized(task).catch(() => {
       throw new AccessDenied(
         "Review authorization unavailable before dispatch",

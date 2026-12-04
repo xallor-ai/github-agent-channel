@@ -857,7 +857,13 @@ test("diff collector does not return already fetched data after permission is re
 });
 test("native review publication requires an explicit binding grant, before listing reviews or writing", async () => {
   const { client, calls } = fixture();
-  await assert.rejects(client.publishReview(pinned, "review"), AccessDenied);
+  await assert.rejects(
+    client.publishReview(
+      { ...pinned, prompt: "/review @helper inspect" },
+      "review",
+    ),
+    AccessDenied,
+  );
   assert.ok(!calls.some((c) => c.path.includes("/reviews")));
 });
 

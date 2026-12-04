@@ -914,7 +914,11 @@ test("deep review searches then reads an unchanged file locally under fresh auth
   const result = await connector
     .withReviewSource(prepareView)
     .run(
-      { ...pr, reviewPolicy: { deepReview: true, nativeReview: true } },
+      {
+        ...pr,
+        prompt: "/review @helper inspect change",
+        reviewPolicy: { deepReview: true, nativeReview: true },
+      },
       async (name) => {
         calls.push(name);
         if (name === "read_pull_diff") return diff;
@@ -1174,4 +1178,29 @@ test("a device with enhanced review enabled retains basic analysis on a comment-
   );
   assert.equal(calls, 1);
   assert.equal(result.publication.kind, "comment");
+});
+
+test("a PR conversation cannot promote a question or greeting to a GitHub Review", async () => {
+  for (const [prompt, kind] of [
+    ["Which environment?", "comment"],
+    ["Explain the text /review", "comment"],
+    ["/reviewer", "comment"],
+    ["/review @helper check this change", "review"],
+  ]) {
+    const t = {
+      ...pr,
+      prompt: prompt!,
+      reviewPolicy: { deepReview: false, nativeReview: true },
+    };
+    const c = new OpenClawConnector(settings, "token", async () =>
+      Response.json(summary),
+    );
+    const result = await c.run(t, async () => diff);
+    assert.equal(result.publication.kind, kind);
+    validateTaskOutcome(t, result);
+    if (kind === "comment")
+      assert.throws(() =>
+        validateTaskOutcome(t, { ...result, publication: { kind: "review" } }),
+      );
+  }
 });

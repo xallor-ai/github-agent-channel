@@ -251,3 +251,23 @@ export type BindingLookup = (
   installationId: number,
   repositoryId: number,
 ) => Binding | undefined;
+
+// Review is a public GitHub artifact. Only the current request, never an earlier
+// message, PR title, diff or an agent response, can select it.
+export function requestsNativeReview(
+  task: Pick<
+    Task,
+    "target" | "source" | "prompt" | "continuation" | "questionChoices"
+  >,
+): boolean {
+  return (
+    task.target.kind === "pull_request" &&
+    !task.continuation &&
+    !task.questionChoices &&
+    (isAutomaticReview(task) ||
+      (task.source.event === "issue_comment" &&
+        task.source.action === "created" &&
+        !!task.source.commentId &&
+        /^\/review(?:\s|$)/.test(task.prompt.trimStart())))
+  );
+}

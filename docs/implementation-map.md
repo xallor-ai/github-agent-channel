@@ -1,5 +1,7 @@
 # 当前实现地图：Channel v2
 
+OpenClaw 输出、云端 outcome 验证和正式 Review 发布入口共享 requestsNativeReview 判定；自动评审或当前人类评论首个命令 /review 可以请求总评，仓库绑定决定是否有权发布。
+
 状态：本次实现纠偏后的源码地图，2026-11-25。目标是通用 GitHub Channel；目前实现 OpenClaw 分析适配器和 ACP 编码适配器。真实模型/仓库验收范围单列在[能力台账](capabilities.md)。
 
 仓库负责人、活动持久化、线程上下文与执行授权的区别见[产品边界对照](repository-owner-boundary.md)。

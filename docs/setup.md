@@ -1,5 +1,7 @@
 # OpenClaw 适配器：完整配置与回帖验收
 
+为 GitHub 配置专用 OpenClaw 工作区时，先完成或退出 Runtime 的首次使用引导。若机器人询问用户姓名或头像，核对运行实例实际使用的 workspace 和 BOOTSTRAP.md；先备份，确认是发行包的默认引导后再移出专用工作区，不要改共享工作区或用户自定义说明。用一个真实问题核验答复内容，不能只检查 HTTP 成功。
+
 状态：当前已实现适配器的操作教程。GitHub Agent Channel 的产品定位是通用 GitHub 通道；本篇只讲 OpenClaw 的接入，不是所有 Runtime 的协议规范，编码与 PR 路径使用[ACP 适配器](acp-setup.md)，不是本 OpenClaw 读取适配器的能力。产品、实现和其他能力状态从[文档索引](README.md)进入。
 
 本篇是使用入口，按顺序完成后应能在绑定仓库评论 `@机器人`，由内网 OpenClaw 分析并回帖。自建 ECS 不是每个使用者都要做的事：已有 Channel 服务时，拿到服务地址和发给 GitHub 用户的一次性邀请即可；没有服务时，先完成[可选的 ECS 自建部署](ecs-setup.md)，再回到本文。
