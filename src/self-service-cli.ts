@@ -25,6 +25,7 @@ import {
 import { activityPageSchema, paginationSchema } from "./activity-feed.js";
 import {
   activityInboxStatus,
+  localBindingPage,
   rememberActivityBinding,
   readActivityInbox,
 } from "./agent-inbox.js";
@@ -182,6 +183,87 @@ function verifyTarget(
       binding.repo.toLowerCase() !== repo.toLowerCase())
   )
     throw Error("Response identifies a different repository");
+}
+/** Confirm registrations known to this device; never enumerate an installation or organisation. */
+export async function listRepoCommand(
+  owner: string,
+  configPath: string,
+  after = 0,
+  limit = 5,
+  fetcher: typeof fetch = fetch,
+) {
+  repo.shape.owner.parse(owner);
+  z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).parse(after);
+  z.number().int().min(1).max(10).parse(limit);
+  const config = readAgentSettings(configPath),
+    profile = runtimeProfile(config.runtime),
+    client = loadChannelClient(configPath, config);
+  const page = localBindingPage(
+    config.stateFile,
+    client.baseUrl,
+    profile,
+    owner,
+    after,
+    limit,
+  );
+  const repositories: {
+    owner: string;
+    repo: string;
+    repositoryId: number;
+    revision: number;
+    autoReview: boolean;
+    autoTriage: boolean;
+  }[] = [];
+  let unconfirmed = 0,
+    notCurrent = 0;
+  for (const candidate of page.slice(0, limit)) {
+    try {
+      const target = repo.parse({
+        owner: candidate.owner,
+        repo: candidate.repo,
+      });
+      const { binding: b } = await currentBinding(
+        client,
+        target.owner,
+        target.repo,
+        fetcher,
+      );
+      const a = b?.responsibleAgent;
+      if (
+        !b?.enabled ||
+        !a ||
+        b.deviceId !== candidate.deviceId ||
+        b.installationId !== candidate.installationId ||
+        b.repositoryId !== candidate.repositoryId ||
+        a.type !== profile.type ||
+        a.id !== profile.id ||
+        a.deepReview !== profile.deepReview ||
+        a.nativeReview !== profile.nativeReview
+      ) {
+        notCurrent++;
+        continue;
+      }
+      repositories.push({
+        owner: b.owner,
+        repo: b.repo,
+        repositoryId: b.repositoryId,
+        revision: b.revision,
+        autoReview: !!b.autoReview,
+        autoTriage: !!b.autoTriage,
+      });
+    } catch {
+      unconfirmed++;
+    }
+  }
+  return {
+    scope: "local_device",
+    owner,
+    responsibleAgent: profile.type + "/" + profile.id,
+    repositories,
+    notCurrent,
+    unconfirmed,
+    nextCursor: page.length > limit ? Number(page[limit - 1].seq) : null,
+  };
 }
 export async function inboxCommand(
   file: string,

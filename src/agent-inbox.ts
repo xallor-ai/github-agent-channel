@@ -66,6 +66,27 @@ async function pageBody(response: Response): Promise<unknown> {
   );
 }
 
+const inboxLayout = {
+  received: ["seq", "cursor", "deliveryId", "data", "ack"],
+  bindings: [
+    "seq",
+    "origin",
+    "installationId",
+    "repositoryId",
+    "deviceId",
+    "revision",
+    "enabled",
+    "owner",
+    "repo",
+    "profile",
+    "cursor",
+    "totalReceived",
+    "retentionTruncated",
+    "lastSyncedAt",
+    "pollStatus",
+  ],
+};
+
 /** Stores bounded, consumable activity excerpts before acknowledging their receipt. */
 export class ActivityInbox {
   readonly #db: DatabaseSync;
@@ -77,30 +98,7 @@ export class ActivityInbox {
     this.#db = new DatabaseSync(path);
     try {
       this.#db.exec("PRAGMA busy_timeout=1000; BEGIN IMMEDIATE");
-      const exists = requireSchemaVersion(
-        this.#db,
-        {
-          received: ["seq", "cursor", "deliveryId", "data", "ack"],
-          bindings: [
-            "seq",
-            "origin",
-            "installationId",
-            "repositoryId",
-            "deviceId",
-            "revision",
-            "enabled",
-            "owner",
-            "repo",
-            "profile",
-            "cursor",
-            "totalReceived",
-            "retentionTruncated",
-            "lastSyncedAt",
-            "pollStatus",
-          ],
-        },
-        2,
-      );
+      const exists = requireSchemaVersion(this.#db, inboxLayout, 2);
       if (!exists)
         this.#db.exec(`CREATE TABLE bindings(
           seq INTEGER PRIMARY KEY, origin TEXT NOT NULL, installationId INTEGER NOT NULL,
@@ -526,5 +524,37 @@ export async function runActivityInbox(
     }
   } finally {
     inbox.close();
+  }
+}
+
+// Local discovery is only a set of candidates; no content, delivery or grant can
+// be inferred until the CLI rechecks the exact binding with the paired credential.
+export function localBindingPage(
+  stateFile: string,
+  origin: string,
+  profile: RuntimeProfile,
+  owner: string,
+  after: number,
+  limit: number,
+) {
+  const path = stateFile + ".inbox";
+  if (!existsSync(path)) return [];
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    if (!requireSchemaVersion(db, inboxLayout, 2))
+      throw Error("Local activity inbox is uninitialized");
+    return db
+      .prepare(
+        "SELECT seq,owner,repo,deviceId,repositoryId,installationId FROM bindings WHERE origin=? AND profile=? AND owner=? COLLATE NOCASE AND enabled=1 AND seq>? ORDER BY seq LIMIT ?",
+      )
+      .all(
+        new URL(origin).origin,
+        profileKey(profile),
+        owner,
+        after,
+        limit + 1,
+      );
+  } finally {
+    db.close();
   }
 }
