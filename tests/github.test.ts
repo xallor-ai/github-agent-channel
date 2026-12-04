@@ -145,7 +145,10 @@ function fixture(
       data = options.comments ?? [];
     else if (url.pathname.includes("/contents/") && options.contentStatus)
       return new Response("{}", { status: options.contentStatus });
-    else if (url.pathname.includes("/contents/"))
+    else if (
+      url.pathname.endsWith("/contents") ||
+      url.pathname.includes("/contents/")
+    )
       data = options.directory
         ? (options.directoryEntries ?? [])
         : {
@@ -282,20 +285,26 @@ test("reads are scoped, marked untrusted and bounded", async () => {
     "%2e%2e/secret",
   ])
     await assert.rejects(client.readFile(task, path, () => {}));
-  assert.deepEqual(
-    await fixture({ directory: true }).client.readFile(
-      task,
-      "folder",
-      () => {},
-    ),
-    {
-      untrusted: true,
-      path: "folder",
-      directory: true,
-      entries: [],
-      truncated: false,
-    },
-  );
+  const listing = fixture({
+    directory: true,
+    directoryEntries: Array.from({ length: 257 }, (_, i) => ({
+      path: "file" + i,
+      type: "file",
+      download_url: "not exposed",
+    })),
+  });
+  const root = await listing.client.readFile(task, ".", () => {});
+  assert.deepEqual(root, {
+    untrusted: true,
+    path: ".",
+    directory: true,
+    entries: Array.from({ length: 256 }, (_, i) => ({
+      path: "file" + i,
+      type: "file",
+    })),
+    truncated: true,
+  });
+  assert.ok(listing.calls.some((x) => x.path === "/repos/org/repo/contents"));
   assert.deepEqual(
     await fixture({ size: 131073 }).client.readFile(task, "large", () => {}),
     { untrusted: true, unavailable: "file_too_large" },

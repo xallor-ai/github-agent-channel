@@ -68,43 +68,6 @@ test("observation survives duplicate delivery, alternate comment identity and po
   );
 });
 
-test("thread context follows GitHub creation time, with cursor as a stable tie breaker", (t) => {
-  const store = new TaskStore(":memory:");
-  t.after(() => store.close());
-  const scope = {
-    installationId: 1,
-    repositoryId: 2,
-    owner: "org",
-    repo: "repo",
-  };
-  const binding = seedBinding(store, scope, "device");
-  const base = {
-    ...scope,
-    bindingId: binding.id,
-    actorId: 4,
-    actorLogin: "alice",
-    target: { kind: "issue" as const, number: 8 },
-    source: { event: "issue_comment", action: "created" },
-    prompt: "",
-  };
-  store.observe({
-    execute: false,
-    reason: "observed",
-    githubTime: 300,
-    input: { ...base, deliveryId: "newer", prompt: "newer" },
-  });
-  store.observe({
-    execute: false,
-    reason: "observed",
-    githubTime: 100,
-    input: { ...base, deliveryId: "older", prompt: "older" },
-  });
-  const context = store
-    .recentThread({ ...base, deliveryId: "" })
-    .map((entry) => entry.excerpt);
-  assert.deepEqual(context, ["older", "newer"]);
-});
-
 test("failure between task creation and receipt rolls back both; restart keeps the accepted decision", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "channel-activity-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

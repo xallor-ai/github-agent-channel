@@ -380,13 +380,15 @@ export class OctokitGitHubClient implements GitHubClient {
     path: string,
     checkAssignment: () => void,
   ): Promise<unknown> {
+    const rootDirectory = path === "." && task.target.kind !== "pull_request";
     if (
       typeof path !== "string" ||
       !path ||
       path.length > 1024 ||
       /[\\:%\x00-\x1f]/.test(path) ||
       path.startsWith("/") ||
-      path.split("/").some((p) => !p || p === ".." || p === ".")
+      (!rootDirectory &&
+        path.split("/").some((p) => !p || p === ".." || p === "."))
     )
       throw new Error("Invalid repository file path");
     const client = await this.#checkedClient(task);
@@ -407,7 +409,7 @@ export class OctokitGitHubClient implements GitHubClient {
       .request("GET /repos/{owner}/{repo}/contents/{path}", {
         owner: task.owner,
         repo: task.repo,
-        path,
+        path: rootDirectory ? "" : path,
       })
       .catch((error: unknown) => {
         if (error instanceof Error && "status" in error && error.status === 404)
@@ -417,29 +419,12 @@ export class OctokitGitHubClient implements GitHubClient {
     if (!response) return { untrusted: true, unavailable: "file_unavailable" };
     const { data } = response;
     if (Array.isArray(data)) {
-      const entries: Array<{
-        name: string;
-        path: string;
-        type: string;
-        size?: number;
-        sha?: string;
-      }> = [];
+      const entries: { path: string; type: string }[] = [];
       let bytes = 0;
       for (const entry of data.slice(0, MAX_DIRECTORY_ENTRIES)) {
-        if (
-          !entry ||
-          typeof entry.name !== "string" ||
-          typeof entry.path !== "string" ||
-          typeof entry.type !== "string"
-        )
-          continue;
-        const item = {
-          name: entry.name,
-          path: entry.path,
-          type: entry.type,
-          ...(typeof entry.size === "number" ? { size: entry.size } : {}),
-          ...(typeof entry.sha === "string" ? { sha: entry.sha } : {}),
-        };
+        if (typeof entry.path !== "string" || typeof entry.type !== "string")
+          throw Error("Invalid directory entry");
+        const item = { path: entry.path, type: entry.type };
         const size = Buffer.byteLength(JSON.stringify(item)) + 1;
         if (bytes + size > MAX_DIRECTORY_BYTES) break;
         bytes += size;
