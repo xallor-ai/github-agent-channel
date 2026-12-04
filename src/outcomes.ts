@@ -1,5 +1,9 @@
 import { z } from "zod";
-import type { RuntimeResult, Task } from "./contracts.js";
+import {
+  requestsNativeReview,
+  type RuntimeResult,
+  type Task,
+} from "./contracts.js";
 
 export const MAX_RESULT_BYTES = 2_000_000;
 export const runtimeEventSchema = z.strictObject({
@@ -222,7 +226,8 @@ export function validateTaskOutcome(task: Task, outcome: RuntimeResult): void {
     throw Error("Invalid scoped clarification request");
   if (
     publication.kind === "review" &&
-    (task.target.kind !== "pull_request" ||
+    (!requestsNativeReview(task) ||
+      task.target.kind !== "pull_request" ||
       !task.target.revision ||
       !outcome.text.trim())
   )

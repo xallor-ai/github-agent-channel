@@ -45,6 +45,7 @@ function ready(t: test.TestContext, native = false) {
     native
       ? {
           ...input,
+          prompt: "/review @helper",
           target: {
             kind: "pull_request",
             number: 4,
