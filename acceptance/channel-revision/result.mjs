@@ -1,1 +1,1 @@
-export const revisionMarker = "VARIANT_1";
+export const revisionMarker = "VARIANT_2";
