@@ -71,6 +71,7 @@ const errorCode = z.enum([
   "service_error",
 ]);
 class BindingConflict extends Error {}
+class BindingOwnerMismatch extends Error {}
 class ConfirmedConflict extends Error {}
 class LocalInboxFailure extends Error {}
 async function post<T>(
@@ -99,6 +100,14 @@ async function post<T>(
     const parsed = z
       .object({ error: errorCode })
       .safeParse(await response.json().catch(() => null));
+    if (
+      response.status === 403 &&
+      parsed.success &&
+      parsed.data.error === "binding_owner"
+    )
+      throw new BindingOwnerMismatch(
+        "HTTP 403: Authorization denied (binding_owner)",
+      );
     if (
       response.status === 409 &&
       parsed.success &&
@@ -263,8 +272,9 @@ export async function listRepoCommand(
         autoReview: !!b.autoReview,
         autoTriage: !!b.autoTriage,
       });
-    } catch {
-      unconfirmed++;
+    } catch (error) {
+      if (error instanceof BindingOwnerMismatch) notCurrent++;
+      else unconfirmed++;
     }
   }
   return {

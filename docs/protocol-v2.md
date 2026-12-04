@@ -37,6 +37,7 @@ allowedPaths 支持精确文件和以 `/` 或 `/**` 结尾的目录前缀；不�
 | ----------------------------------------- | -------------------------------------------------------------------------------------- |
 | `POST /webhooks/github`                   | 验签后持久化：关联任务返回 202；仅观察返回 200 及 observed、reason、taskId:null、duplicate；忽略返回 200 及 ignored                                          |
 | `POST /connector/v2/devices/pair` | GitHub 用户 Bearer 和一次性邀请、设备令牌；返回设备 ID 和 GitHub 数字 ID |
+| `POST /connector/v2/devices/self` | 设备 Bearer；请求体为 `{}`，仅返回有效凭据对应的 `deviceId`。不接受调用方指定设备 ID。 |
 | `POST /connector/v2/bindings/read` | 设备 Bearer；指定 owner/repo，返回此设备的登记记录或 null |
 | `POST /connector/v2/bindings/apply` | 设备 Bearer；提交指定仓库、expectedRevision、declaration，返回生效记录 |
 | `POST /connector/v2/activities` | 设备 Bearer；提交 owner、repo、runtime、after、limit；按游标返回当前绑定保留的活动及 nextCursor、hasMore、truncated。 |
