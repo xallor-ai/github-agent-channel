@@ -252,6 +252,8 @@ export type BindingLookup = (
   repositoryId: number,
 ) => Binding | undefined;
 
+export const reviewCommand = /^\/review(?=[ \t\r\n]|$)/;
+
 // Review is a public GitHub artifact. Only the current request, never an earlier
 // message, PR title, diff or an agent response, can select it.
 export function requestsNativeReview(
@@ -268,6 +270,6 @@ export function requestsNativeReview(
       (task.source.event === "issue_comment" &&
         task.source.action === "created" &&
         !!task.source.commentId &&
-        /^\/review(?:\s|$)/.test(task.prompt.trimStart())))
+        reviewCommand.test(task.prompt)))
   );
 }

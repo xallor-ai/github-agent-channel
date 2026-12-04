@@ -1,3 +1,4 @@
+import { mentionsBot } from "../src/github-mention.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { OpenClawConnector } from "../src/connector.js";
@@ -911,21 +912,19 @@ test("deep review searches then reads an unchanged file locally under fresh auth
       return Response.json(summary);
     },
   );
-  const result = await connector
-    .withReviewSource(prepareView)
-    .run(
-      {
-        ...pr,
-        prompt: "/review @helper inspect change",
-        reviewPolicy: { deepReview: true, nativeReview: true },
-      },
-      async (name) => {
-        calls.push(name);
-        if (name === "read_pull_diff") return diff;
-        assert.equal(name, "review_access");
-        return { authorized: true };
-      },
-    );
+  const result = await connector.withReviewSource(prepareView).run(
+    {
+      ...pr,
+      prompt: "/review @helper inspect change",
+      reviewPolicy: { deepReview: true, nativeReview: true },
+    },
+    async (name) => {
+      calls.push(name);
+      if (name === "read_pull_diff") return diff;
+      assert.equal(name, "review_access");
+      return { authorized: true };
+    },
+  );
   assert.deepEqual(calls, [
     "read_pull_diff",
     "review_access",
@@ -1185,6 +1184,8 @@ test("a PR conversation cannot promote a question or greeting to a GitHub Review
     ["Which environment?", "comment"],
     ["Explain the text /review", "comment"],
     ["/reviewer", "comment"],
+    ["    /review @helper example\n\n@helper what is this?", "comment"],
+    ["/review @helper inspect\n\n" + "-".repeat(513), "review"],
     ["/review @helper check this change", "review"],
   ]) {
     const t = {
@@ -1195,6 +1196,7 @@ test("a PR conversation cannot promote a question or greeting to a GitHub Review
     const c = new OpenClawConnector(settings, "token", async () =>
       Response.json(summary),
     );
+    if (prompt?.includes("@helper")) assert.ok(mentionsBot(prompt, "helper"));
     const result = await c.run(t, async () => diff);
     assert.equal(result.publication.kind, kind);
     validateTaskOutcome(t, result);

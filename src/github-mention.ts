@@ -1,3 +1,4 @@
+import { reviewCommand } from "./contracts.js";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmStrikethroughFromMarkdown } from "mdast-util-gfm-strikethrough";
 import { gfmStrikethrough } from "micromark-extension-gfm-strikethrough";
@@ -34,11 +35,17 @@ function mentions(body: string, slug: string | null): boolean {
   );
   // A leading command remains unambiguous even before a very large diff.
   // Otherwise bound the syntax work performed on the synchronous ingress path.
-  if ((body.match(/[-<>*_\[\]`~#|!\\.():]/g)?.length ?? 0) > 512)
+  if ((body.match(/[-<>*_\[\]`~#|!\\.():]/g)?.length ?? 0) > 512) {
+    const addressed = reviewCommand.test(body)
+      ? body.replace(/^\/review[ \t]+/, "")
+      : body;
     return (
       slug === null ||
-      new RegExp("^@" + escaped + "(?:\\[bot\\])?(?=\\s|$)", "i").test(body)
+      new RegExp("^@" + escaped + "(?:\\[bot\\])?(?=\\s|$)", "i").test(
+        addressed,
+      )
     );
+  }
   let root;
   try {
     root = fromMarkdown(body, markdown);
