@@ -1,6 +1,6 @@
 # 当前实现地图：Channel v2
 
-Issue 评论和 PR 会话评论共用 GitHub API 路径。表情与澄清的安装令牌按任务目标申请写权限：Issue 用 Issues 写，PR 用 Pull requests 写；只读核验不申请写。
+Issue 评论和 PR 会话评论共用 GitHub API 路径。表情与澄清的安装令牌按任务目标申请写权限：Issue 用 Issues 写，PR 用 Pull requests 写；表情查找和历史回执对账申请只读令牌。通用读操作及写前的权限复查仍可能申请带讨论写权限的令牌。
 
 自动 PR 的差异读取由 GitHub 客户端在每次尝试时重新检查授权及版本；协调器检查当前任务和设备。恢复仅覆盖有明确暂时性 HTTP 响应的 GET，模型与发布流程不在重试范围。
 
