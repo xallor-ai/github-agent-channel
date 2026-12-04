@@ -21,7 +21,7 @@
 
 文件工具由 GitHub 客户端核验权限及目标后检查租约，再读取内容；固定版本 PR 在返回内容前重新授权。云端拒绝工具请求导致执行明确失败时，worker 仅在目标仍获授权时发布状态通知。
 
-OpenClaw 自动评审的末轮只允许产出文字，复用同一会话前几轮的工具输出；不增加调用预算。非自动评论任务保留原有轮次策略。
+多轮 OpenClaw 自动评审在前一轮使用工具后，末轮不再执行 Channel 客户端工具，只接收已有证据上的文字结论，不增加请求预算。Runtime 内置工具仍由部署配置限制。单轮和人工问答保持原有策略。
 
 规范模型没有 task 根级 commentId/issueNumber/result/commentUrl。commentId 只作为原始评论事件的 source.commentId；目标号在 target.number；文本在 outcome.text；外部地址在 publicationReceipt.url。产物必须明确包含 artifacts 和 publication，不做兼容推断。
 
