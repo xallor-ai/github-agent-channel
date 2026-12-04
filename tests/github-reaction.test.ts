@@ -161,8 +161,8 @@ test("an unclaimed PR or issue comment may receive its own App's eyes; tokens ha
     assert.ok(f.scopes.length);
     assert.deepEqual(f.scopes[0], {
       metadata: "read",
-      pull_requests: "read",
-      issues: "write",
+      pull_requests: kind === "pull_request" ? "write" : "read",
+      issues: kind === "pull_request" ? "read" : "write",
     });
   }
 });

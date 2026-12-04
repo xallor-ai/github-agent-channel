@@ -119,14 +119,19 @@ export class OctokitGitHubClient implements GitHubClient {
   async #authorized(
     task: Task,
     evidenceRead = false,
-    reaction?: "read" | "write",
+    discussionAccess?: "read" | "write",
   ): Promise<Octokit> {
     this.#binding(task, evidenceRead);
     await this.verifyManager(task);
-    const client = reaction
+    const client = discussionAccess
       ? await this.#installationClient(
           task,
-          { metadata: "read", pull_requests: "read", issues: reaction },
+          {
+            metadata: "read",
+            issues: task.target.kind === "issue" ? discussionAccess : "read",
+            pull_requests:
+              task.target.kind === "pull_request" ? discussionAccess : "read",
+          },
           true,
         )
       : evidenceRead
