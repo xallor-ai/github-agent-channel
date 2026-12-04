@@ -149,7 +149,7 @@ function fixture(
   );
   return { github, scopes, posts: () => posts };
 }
-test("an unclaimed PR or issue comment may receive its own App's eyes; tokens have no review or Git Data write permission", async () => {
+test("an unclaimed PR or issue comment may receive its own App's eyes; only the target discussion resource receives write permission", async () => {
   for (const kind of ["issue", "pull_request"] as const) {
     const f = fixture({ postStatus: kind === "issue" ? 200 : 201 });
     const id = await f.github.publishOwnerReaction(

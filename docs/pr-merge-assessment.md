@@ -72,4 +72,4 @@
 | 分支门禁 | 另读目标分支得活动 ruleset 列表 `[]`、传统保护 `null`、合并队列及条目 `null`。本次没有必需状态检查或必需批准；独立 CLI 的审核决定为空，没有把它记为批准。 |
 | 测试合并与工程建议 | GitHub 返回测试合并 SHA `6fa2f25cd908aa4b91c31ed2997c4253b494e52d`；无必需检查，未查询 CI 执行记录。平台条件满足，工程上是否建议合并仍然证据不足。 |
 
-这是用操作者已授权的 GitHub 身份执行实际 API 读取；未使用生产 App 身份，未触发 Channel 任务、模型或回帖。它证明该版本下的采集和呈现依据，不证明生产 App 的可见权限、任务审计、GitHub 发布回执，也不覆盖真实受保护分支、失败检查或队列候选。上述分支由[模拟传输测试](../tests/github-merge-facts.test.ts)和[判断测试](../tests/merge-assessment.test.ts)覆盖；生产验收仍需真实评论、实际工具轨迹和该任务的独立回执。
+这是用操作者已授权的 GitHub 身份执行实际 API 读取；未使用生产 App 身份，未触发 Channel 任务、模型或回帖。它证明该版本下的采集和呈现依据，不证明生产 App 的可见权限、任务审计、GitHub 发布回执，也不覆盖真实受保护分支、失败检查或队列候选。上述分支由[模拟传输测试](../tests/github-merge-facts.test.ts)和[判断测试](../tests/merge-assessment.test.ts)覆盖；后续已用生产身份在 [PR #38](https://github.com/xallor-ai/github-agent-channel/issues/23#issuecomment-7398351466) 独立核对当前 head、一次真实工具调用及最终回帖；没在生产制造冲突或失败检查。
