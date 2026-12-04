@@ -1,5 +1,7 @@
 # 当前实现地图：Channel v2
 
+Issue 评论和 PR 会话评论共用 GitHub API 路径。表情与澄清的安装令牌按任务目标申请写权限：Issue 用 Issues 写，PR 用 Pull requests 写；只读核验不申请写。
+
 状态：本次实现纠偏后的源码地图，2026-11-25。目标是通用 GitHub Channel；目前实现 OpenClaw 分析适配器和 ACP 编码适配器。真实模型/仓库验收范围单列在[能力台账](capabilities.md)。
 
 仓库负责人、活动持久化、线程上下文与执行授权的区别见[产品边界对照](repository-owner-boundary.md)。
