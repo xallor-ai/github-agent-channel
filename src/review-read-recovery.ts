@@ -48,8 +48,9 @@ export async function recoverDiffRead<T>(
   read: (
     stage: (name: "authorize" | "target" | "compare" | "recheck") => void,
   ) => Promise<T>,
+  clock = { now: () => performance.now(), sleep: (ms: number) => delay(ms) },
 ) {
-  const start = Date.now();
+  const start = clock.now();
   for (let attempt = 1; ; attempt++) {
     check();
     let stage = "authorize";
@@ -61,11 +62,12 @@ export async function recoverDiffRead<T>(
     } catch (e) {
       const transient = transientGet(e);
       if (!transient) throw e;
-      const elapsedMs = Date.now() - start;
+      const elapsedMs = Math.floor(clock.now() - start);
+      const sleepMs = Math.max(200, transient.waitMs);
       const retry =
         attempt === 1 &&
         transient.waitMs <= 2000 &&
-        elapsedMs + transient.waitMs < 30000;
+        clock.now() - start + sleepMs < 30000;
       console.warn(
         JSON.stringify({
           event: "review_upstream_read",
@@ -80,7 +82,8 @@ export async function recoverDiffRead<T>(
         }),
       );
       if (!retry) throw e;
-      await delay(Math.max(200, transient.waitMs));
+      await clock.sleep(sleepMs);
+      if (clock.now() - start >= 30000) throw e;
     }
   }
 }

@@ -1,5 +1,6 @@
 import {
   AccessDenied,
+  isAutomaticReview,
   observedReviewDrift,
   PullTargetRejected,
   type GitHubClient,
@@ -62,6 +63,7 @@ export class DeliveryWorker {
           if (!code || delivery.target.kind === "repository")
             throw new AccessDenied("No failure notice requested");
           const failedDiff =
+            isAutomaticReview(delivery) &&
             code === "tool_call_failed" &&
             delivery.runtime === null &&
             this.store
