@@ -1255,3 +1255,55 @@ test("automatic review reserves its final round for text after bounded tool read
     assert.equal(reads, 1);
   }
 });
+
+test("default-branch tool can discover and read a file starting at the root", async () => {
+  for (const target of [
+    task.target,
+    { kind: "repository", ref: "refs/heads/main", sha: "b".repeat(40) },
+  ] as const) {
+    const paths: string[] = [];
+    let round = 0;
+    const connector = new OpenClawConnector(
+      { ...settings, timeoutMs: 5000 },
+      "token",
+      async (_, init) => {
+        const req = JSON.parse(String(init?.body));
+        if (++round === 1)
+          return Response.json(call("read_file", { path: "." }));
+        const received = JSON.parse(req.input[0].output);
+        if (round === 2) {
+          assert.equal(received.directory, true);
+          return Response.json(
+            call("read_file", { path: received.entries[0].path }),
+          );
+        }
+        assert.equal(received.content, "only-in-file");
+        return Response.json(summary);
+      },
+    );
+    const result = await connector.run(
+      { ...task, target },
+      async (name, args) => {
+        assert.equal(name, "read_file");
+        if (paths.length === 0) {
+          assert.deepEqual(args, { path: "." });
+          paths.push(".");
+          return {
+            directory: true,
+            untrusted: true,
+            entries: [{ path: "README.md", type: "file" }],
+            truncated: false,
+          };
+        }
+        assert.deepEqual(args, { path: "README.md" });
+        paths.push("README.md");
+        return { content: "only-in-file", untrusted: true };
+      },
+    );
+    assert.deepEqual(paths, [".", "README.md"]);
+    assert.equal(
+      result.publication.kind,
+      target.kind === "issue" ? "comment" : "none",
+    );
+  }
+});
