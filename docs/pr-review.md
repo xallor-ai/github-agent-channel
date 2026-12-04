@@ -8,6 +8,8 @@
 | 查未改动的调用方或测试 | 仓库绑定选择 `deepReview: true`，负责 Agent 支持深评 | 模型可从 head 搜索路径/行号并打开源码。实际引用才能证明检查过；搜索工具可用不等于已通读 |
 | GitHub 原生 Review | 仓库绑定选择 `nativeReview: true`，负责 Agent 支持原生 Review | GitHub COMMENT 总评的 ID、URL 及 commit_id；不会自动批准、请求修改或合并 |
 
+自动评审在 maxToolRounds 至少为 2 且前一轮使用工具时，于既定预算内预留最后一轮输出文字。该轮只能用已取得的固定版本补丁和读取结果；材料不足应说明限制，不自动视为通过。若模型仍请求工具，则结束为失败，不额外读取。
+
 **版本和范围。** 签名 opened/synchronize 事件各自保留 base/head SHA 和仓库数字 ID；会话评论没有这两个 SHA，在首次授权领取时解析并固定。当目标不是同一开放 PR、任一版本已变、fork 超出绑定或授权失效，不能用当前最新版本代替原任务。普通 Issue 和 push 不是这条 PR 路径。差异请求使用 [GitHub Compare](https://docs.github.com/en/rest/commits/commits#compare-two-commits)，参数为固定的 `baseSha...headSha`。GitHub 只在第一页返回文件（最多 300 个），随后再次核实 PR 版本与授权。Channel 最多提供 100 项、文件条目总计约 64 KiB，每个 patch 至多 12 Ki 字符；上游响应超过 4 MiB 时不传递任何补丁，并明确标记缺失。仅有文件状态、删除或改名信息不代表取得了完整 diff；检查返回的 limitations、patchStatus 与文件总数。
 
 **启用自动评审。** 配对后按[自助接入指南](agent-self-service.md)绑定。下例观察默认事件，另外允许为 PR 打开/更新执行深评并发布正文型原生 Review。CLI 自动读取修订；状态显示负责 Agent、请求与生效能力。无需改 ECS 或再开启一组 Runtime 开关。

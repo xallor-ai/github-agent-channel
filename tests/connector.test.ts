@@ -1175,3 +1175,52 @@ test("a device with enhanced review enabled retains basic analysis on a comment-
   assert.equal(calls, 1);
   assert.equal(result.publication.kind, "comment");
 });
+
+test("automatic review reserves its final round for text after bounded tool reads", async () => {
+  const auto = {
+    ...pr,
+    source: { event: "pull_request", action: "synchronize" },
+  };
+  for (const cooperate of [true, false]) {
+    let models = 0,
+      reads = 0;
+    const c = new OpenClawConnector(
+      { ...settings, maxToolRounds: 2, timeoutMs: 5000 },
+      "token",
+      async (_, init) => {
+        const req = JSON.parse(String(init?.body));
+        models++;
+        if (models === 1) {
+          assert.equal(req.tool_choice, undefined);
+          return Response.json(call("read_file", { path: "impl.ts" }));
+        }
+        assert.equal(models, 2);
+        assert.equal(req.tool_choice, "none");
+        assert.equal(req.previous_response_id, "tool");
+        assert.match(req.input[0].output, /inspected-on-head/);
+        return Response.json(
+          cooperate ? summary : call("read_file", { path: "other.ts" }),
+        );
+      },
+    );
+    const promise = c.run(auto, async (name) => {
+      if (name === "read_pull_diff")
+        return {
+          ...diff,
+          files: [
+            { ...diff.files[0], patch: "@@ -0,0 +1 @@\n+newImplementation()" },
+          ],
+        };
+      assert.equal(name, "read_file");
+      reads++;
+      return { content: "inspected-on-head", revision };
+    });
+    if (cooperate) {
+      const r = await promise;
+      assert.equal(r.publication.kind, "comment");
+      assert.match(r.text, /Observed at the pinned head/);
+    } else await assert.rejects(promise, { code: "tool_round_limit" });
+    assert.equal(models, 2);
+    assert.equal(reads, 1);
+  }
+});

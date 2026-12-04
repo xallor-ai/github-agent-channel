@@ -455,6 +455,10 @@ export class OpenClawConnector implements RuntimeConnector {
         });
       let previous: string | undefined;
       for (let round = 0; round < this.config.maxToolRounds; round++) {
+        const finalReviewRound =
+          round > 0 &&
+          isAutomaticReview(task) &&
+          round === this.config.maxToolRounds - 1;
         let response: Response;
         try {
           combined.throwIfAborted();
@@ -474,8 +478,12 @@ export class OpenClawConnector implements RuntimeConnector {
                 model: `openclaw/${this.config.agentId}`,
                 input,
                 tools: availableTools,
+                ...(finalReviewRound && { tool_choice: "none" }),
                 previous_response_id: previous,
                 instructions:
+                  (finalReviewRound
+                    ? "This is the final automatic review turn. Return a text assessment from the pinned diff and the tool results already supplied. Identify unverified areas or say the review is incomplete if evidence is insufficient. Do not call tools or imply checks or approval. "
+                    : "") +
                   (task.continuation
                     ? "Continue the original assignment using the requester's new answer. Explain what that answer resolves, what changed or what is still missing. "
                     : "") +
@@ -552,6 +560,11 @@ export class OpenClawConnector implements RuntimeConnector {
           (item) => item.type === "function_call",
         );
         if (calls.length) {
+          if (finalReviewRound)
+            throw new RuntimeFailure(
+              "tool_round_limit",
+              "Final automatic review round cannot request more tools",
+            );
           if (calls.length > 8 || !responseData.id)
             throw new RuntimeFailure(
               "tool_call_invalid",
